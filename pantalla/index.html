@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0f1e">
+<title>SparksGames · Pantalla</title>
+<style>
+  :root {
+    --fondo: #0a0f1e;
+    --panel: #121a30;
+    --borde: #2b3a5c;
+    --texto: #dfe9ff;
+    --tenue: #7a88a8;
+    --lima: #b8ff5c;
+    --naranja: #ff9a3c;
+    --rojo: #ff4d5e;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: "Courier New", ui-monospace, monospace;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.03) 0 1px, transparent 1px 3px);
+    z-index: 50;
+  }
+  #app {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 3px solid var(--borde);
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+  }
+  h1 { font-size: 18px; margin: 0; color: var(--lima); text-transform: uppercase; }
+  .estado { font-size: 12px; color: var(--tenue); text-transform: uppercase; }
+  .estado.conectado { color: var(--lima); }
+
+  #escenario {
+    position: relative;
+    border: 4px solid var(--borde);
+    background: #07130d;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+  }
+
+  #espera {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    justify-content: center;
+    background: rgba(7, 19, 13, 0.92);
+    padding: 20px;
+    flex-wrap: wrap;
+  }
+  #espera.oculto { display: none; }
+
+  .caja-qr {
+    background: var(--lima);
+    border: 4px solid #0a0f1e;
+    width: 210px;
+    height: 210px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+  }
+  .caja-qr img { width: 100%; height: 100%; display: block; }
+  .caja-qr .vacio { color: #0a0f1e; font-size: 11px; text-align: center; padding: 10px; }
+
+  .instrucciones { max-width: 320px; }
+  .etiqueta { font-size: 11px; color: var(--tenue); text-transform: uppercase; }
+  #codigo {
+    font-size: 56px;
+    line-height: 1;
+    color: var(--lima);
+    letter-spacing: 10px;
+    margin: 4px 0 10px;
+  }
+  .paso { font-size: 12px; color: var(--texto); margin: 6px 0; font-weight: 400; line-height: 1.4; }
+  #aviso { font-size: 11px; color: var(--naranja); margin-top: 10px; font-weight: 400; line-height: 1.4; }
+
+  .pie {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--tenue);
+    margin-top: 10px;
+    text-transform: uppercase;
+  }
+  .pie b { color: var(--lima); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <h1>SparksGames <span style="color:var(--naranja)">/</span> Pantalla</h1>
+    <span class="estado" id="estado">Iniciando…</span>
+  </header>
+
+  <div id="escenario">
+    <canvas id="lienzo" width="640" height="360"></canvas>
+
+    <div id="espera">
+      <div class="caja-qr" id="caja-qr"><div class="vacio">Generando QR…</div></div>
+      <div class="instrucciones">
+        <div class="etiqueta">Abre la cámara del teléfono y escanea</div>
+        <div class="etiqueta" style="margin-top:12px">o escribe el código</div>
+        <div id="codigo">— — — —</div>
+        <div class="paso">1. Escanea el QR con la cámara.</div>
+        <div class="paso">2. Toca el botón verde de la página.</div>
+        <div class="paso">3. Acepta el permiso de sensores.</div>
+        <div id="aviso">Esperando teléfono…</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pie">
+    <span>Inclinación <b id="p-x">0</b> / <b id="p-y">0</b></span>
+    <span>Golpes <b id="p-golpes">0</b></span>
+    <span>Último mensaje <b id="p-ms">—</b></span>
+    <span>Jugador <b id="p-jug">—</b></span>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var lienzo = $("lienzo");
+  var ctx = lienzo.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+
+  var ANCHO = lienzo.width;
+  var ALTO = lienzo.height;
+
+  var estado = {
+    conexion: "iniciando",
+    codigo: null,
+    enlace: null,
+    telefono: false,
+    // control recibido
+    objetivoY: ALTO / 2,   // a donde quiere ir la paleta (0..ALTO)
+    jugadorY: ALTO / 2,    // donde esta de verdad (suavizado)
+    tiltX: 0,
+    tiltY: 0,
+    golpes: 0,
+    ultimoGolpe: 0,
+    ultimoMensaje: 0,
+    flash: 0
+  };
+
+  // ------------------------------------------------------------ conexion
+  var ws = null;
+  var reintentos = 0;
+
+  function conectar() {
+    var protocolo = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(protocolo + "//" + location.host + "/ws");
+
+    ws.addEventListener("open", function () {
+      estado.conexion = "abierta";
+      ws.send(JSON.stringify({ tipo: "crear-sala" }));
+      $("estado").textContent = "Creando sala…";
+    });
+
+    ws.addEventListener("message", function (evento) {
+      var m;
+      try { m = JSON.parse(evento.data); } catch (e) { return; }
+
+      if (m.tipo === "sala-creada") {
+        estado.codigo = m.codigo;
+        estado.enlace = m.enlace;
+        estado.telefono = false;
+        reintentos = 0;
+
+        var texto = String(m.codigo);
+        $("codigo").textContent = texto.split("").join(" ");
+        $("estado").textContent = "Esperando teléfono";
+        $("estado").classList.remove("conectado");
+        $("espera").classList.remove("oculto");
+        $("aviso").textContent = "Esperando teléfono…";
+
+        if (m.enlace) {
+          $("caja-qr").innerHTML = '<img alt="QR para unir el teléfono" src="/api/qr?texto=' +
+            encodeURIComponent(m.enlace) + '">';
+        } else {
+          $("caja-qr").innerHTML = '<div class="vacio">Sin túnel HTTPS: abre la página del teléfono a mano y escribe el código</div>';
+          $("aviso").textContent = "No hay túnel detectado: el QR no se puede generar.";
+        }
+        return;
+      }
+
+      if (m.tipo === "telefono-conectado") {
+        estado.telefono = true;
+        $("espera").classList.add("oculto");
+        $("estado").textContent = "Teléfono conectado";
+        $("estado").classList.add("conectado");
+        return;
+      }
+
+      if (m.tipo === "telefono-desconectado") {
+        estado.telefono = false;
+        $("espera").classList.remove("oculto");
+        $("aviso").textContent = "El teléfono se desconectó. Escanea de nuevo el mismo código.";
+        $("estado").textContent = "Teléfono desconectado";
+        $("estado").classList.remove("conectado");
+        return;
+      }
+
+      if (m.tipo === "control") {
+        estado.tiltX = m.x;
+        estado.tiltY = m.y;
+        estado.ultimoMensaje = performance.now();
+        // el telefono manda -1..1 y aqui se convierte a pixeles, con margen
+        var margen = 34;
+        estado.objetivoY = margen + ((m.y + 1) / 2) * (ALTO - margen * 2);
+        return;
+      }
+
+      if (m.tipo === "golpe") {
+        estado.golpes++;
+        estado.ultimoGolpe = performance.now();
+        estado.flash = 1;
+        return;
+      }
+    });
+
+    ws.addEventListener("close", function () {
+      estado.conexion = "cerrada";
+      estado.telefono = false;
+      $("espera").classList.remove("oculto");
+      $("estado").textContent = "Reconectando…";
+      $("estado").classList.remove("conectado");
+      reintentos++;
+      setTimeout(conectar, Math.min(4000, 700 * reintentos));
+    });
+
+    ws.addEventListener("error", function () {
+      // el close se encarga
+    });
+  }
+
+  conectar();
+
+  // ------------------------------------------- teclado (probar sin telefono)
+  var teclas = {};
+  window.addEventListener("keydown", function (e) {
+    teclas[e.key] = true;
+    if (e.key === " ") {
+      e.preventDefault();
+      estado.golpes++;
+      estado.ultimoGolpe = performance.now();
+      estado.flash = 1;
+    }
+  });
+  window.addEventListener("keyup", function (e) { teclas[e.key] = false; });
+
+  // -------------------------------------------------------------- dibujado
+  var LIMITE = { arr: 18, der: ANCHO - 18, arriba: 30, abajo: ALTO - 22 };
+
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function texto(t, x, y, color, tamaño, alineacion) {
+    ctx.fillStyle = color;
+    ctx.font = "700 " + (tamaño || 14) + 'px "Courier New", monospace';
+    ctx.textAlign = alineacion || "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(t, Math.round(x), Math.round(y));
+  }
+
+  function dibujarCancha(t) {
+    // fondo
+    rect(0, 0, ANCHO, ALTO, "#0b3a22");
+
+    // lineas del fondo de la cancha
+    ctx.strokeStyle = "#17573a";
+    ctx.lineWidth = 2;
+    for (var x = 0; x < ANCHO; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, LIMITE.arriba - 6);
+      ctx.lineTo(x, LIMITE.abajo + 6);
+      ctx.stroke();
+    }
+    for (var y = LIMITE.arriba - 6; y < LIMITE.abajo + 6; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(ANCHO, y);
+      ctx.stroke();
+    }
+
+    // limites de la cancha
+    ctx.strokeStyle = "#b8ff5c";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(LIMITE.arr, LIMITE.arriba - 6, ANCHO - LIMITE.arr * 2, (LIMITE.abajo + 6) - (LIMITE.arriba - 6));
+
+    // linea central (media cancha)
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ANCHO / 2, LIMITE.arriba - 6);
+    ctx.lineTo(ANCHO / 2, LIMITE.abajo + 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // red
+    var redX = ANCHO / 2;
+    ctx.fillStyle = "#dfe9ff";
+    ctx.fillRect(redX - 2, LIMITE.arriba - 18, 4, (LIMITE.abajo + 18) - (LIMITE.arriba - 18));
+    for (var ny = LIMITE.arriba - 18; ny < LIMITE.abajo + 18; ny += 8) {
+      ctx.fillStyle = "rgba(223,233,255,0.5)";
+      ctx.fillRect(redX - 4, ny, 8, 3);
+    }
+
+    // paleta del jugador (izquierda)
+    var altoPaleta = 58;
+    var py = estado.jugadorY - altoPaleta / 2;
+    rect(26, py, 12, altoPaleta, "#4dc9ff");
+    rect(26, py, 12, 6, "#a7e8ff");
+
+    // paleta de la maquina (derecha) - todavia quieta, fase 3
+    rect(ANCHO - 38, ALTO / 2 - altoPaleta / 2, 12, altoPaleta, "rgba(255,154,60,0.85)");
+
+    // HUD
+    texto("SALA " + (estado.codigo || "----"), LIMITE.arr, 16, "#b8ff5c", 14);
+    texto("GOLPES " + estado.golpes, ANCHO - LIMITE.arr, 16, "#ff9a3c", 14, "right");
+    texto("FASE 2 · PRUEBA DE ENLACE", ANCHO / 2, 16, "rgba(223,233,255,0.55)", 11, "center");
+
+    if (!estado.telefono) {
+      texto("ESPERANDO TELEFONO", ANCHO / 2, ALTO - 30, "rgba(223,233,255,0.55)", 13, "center");
+    }
+
+    // destello del golpe
+    if (estado.flash > 0) {
+      ctx.fillStyle = "rgba(255,154,60," + (estado.flash * 0.22) + ")";
+      ctx.fillRect(0, 0, ANCHO, ALTO);
+      estado.flash = Math.max(0, estado.flash - 0.06);
+    }
+  }
+
+  var anterior = 0;
+  function bucle(ahora) {
+    var dt = anterior ? Math.min(48, ahora - anterior) : 16;
+    anterior = ahora;
+
+    // teclado para probar en el computador
+    if (teclas.ArrowUp) estado.objetivoY = Math.max(LIMITE.arriba + 30, estado.objetivoY - dt * 0.45);
+    if (teclas.ArrowDown) estado.objetivoY = Math.min(LIMITE.abajo - 30, estado.objetivoY + dt * 0.45);
+
+    // suavizado: la paleta persigue al objetivo, no salta
+    estado.jugadorY += (estado.objetivoY - estado.jugadorY) * Math.min(1, dt / 55);
+
+    dibujarCancha(ahora);
+
+    // panel de datos
+    $("p-x").textContent = estado.tiltX.toFixed(2);
+    $("p-y").textContent = estado.tiltY.toFixed(2);
+    $("p-golpes").textContent = String(estado.golpes);
+    $("p-ms").textContent = estado.ultimoMensaje
+      ? Math.round(performance.now() - estado.ultimoMensaje) + " ms"
+      : "—";
+    $("p-jug").textContent = estado.telefono ? "conectado" : "sin teléfono";
+
+    requestAnimationFrame(bucle);
+  }
+  requestAnimationFrame(bucle);
+})();
+</script>
+</body>
+</html>

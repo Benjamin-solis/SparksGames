@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f1e">
+<title>SparksGames · Control</title>
+<style>
+  :root {
+    --fondo: #0a0f1e;
+    --panel: #121a30;
+    --borde: #2b3a5c;
+    --texto: #dfe9ff;
+    --tenue: #7a88a8;
+    --lima: #b8ff5c;
+    --naranja: #ff9a3c;
+    --azul: #4dc9ff;
+    --rojo: #ff4d5e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: "Courier New", ui-monospace, monospace;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.03) 0 1px, transparent 1px 3px);
+    z-index: 90;
+  }
+
+  #app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 3px solid var(--borde);
+    padding-bottom: 6px;
+  }
+  h1 { font-size: 13px; margin: 0; color: var(--lima); text-transform: uppercase; }
+  #estado { font-size: 10px; color: var(--tenue); text-transform: uppercase; text-align: right; }
+  #estado.ok { color: var(--lima); }
+  #estado.mal { color: var(--rojo); }
+
+  #activar {
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #0a0f1e;
+    background: var(--lima);
+    border: 3px solid var(--lima);
+    padding: 22px 10px;
+    box-shadow: 5px 5px 0 #000;
+    width: 100%;
+  }
+  #activar:active { transform: translate(2px,2px); box-shadow: 3px 3px 0 #000; }
+  #activar.oculto { display: none; }
+
+  /* zona de juego: la paleta se dibuja aqui arriba */
+  #zona {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    border: 3px solid var(--borde);
+    background:
+      linear-gradient(#16203a 1px, transparent 1px) 0 0 / 100% 10%,
+      linear-gradient(90deg, #16203a 1px, transparent 1px) 0 0 / 20% 100%,
+      #0d1426;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #paleta {
+    position: absolute;
+    left: 50%;
+    width: 44%;
+    height: 34px;
+    margin-left: -22%;
+    top: 50%;
+    margin-top: -17px;
+    background: rgba(77, 201, 255, 0.35);
+    border: 3px solid var(--azul);
+    will-change: transform;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: #a7e8ff;
+    letter-spacing: 2px;
+  }
+  #paleta.hit { border-color: var(--naranja); background: rgba(255,154,60,0.5); color: #0a0f1e; }
+
+  #golpe {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 42px;
+    letter-spacing: 4px;
+    color: transparent;
+    pointer-events: none;
+    transition: color 60ms linear;
+  }
+  #golpe.hit { color: var(--naranja); }
+
+  .datos {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    font-size: 10px;
+    color: var(--tenue);
+    text-transform: uppercase;
+  }
+  .datos div {
+    border: 2px solid var(--borde);
+    padding: 4px 2px;
+    text-align: center;
+    background: var(--panel);
+  }
+  .datos b { display: block; color: var(--lima); font-size: 13px; margin-top: 2px; }
+
+  #ayuda {
+    font-size: 10px;
+    color: var(--tenue);
+    font-weight: 400;
+    line-height: 1.4;
+    min-height: 26px;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <h1>Sparks <span style="color:var(--naranja)">/</span> Control</h1>
+    <span id="estado">sin conexión</span>
+  </header>
+
+  <button id="activar">Tocar para activar</button>
+
+  <div id="zona">
+    <div id="paleta">RAQUETA</div>
+    <div id="golpe">GOLPE</div>
+  </div>
+
+  <div class="datos">
+    <div>Sala<b id="d-sala">—</b></div>
+    <div>Inclinación<b id="d-tilt">0.00</b></div>
+    <div>Golpes<b id="d-golpes">0</b></div>
+    <div>Envío<b id="d-fps">0/s</b></div>
+  </div>
+
+  <div id="ayuda">Inclina el teléfono para mover la raqueta abajo. Manotea para golpear.</div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  // umbral calibrado por el usuario en la fase 1
+  var UMBRAL = 35;
+  var ENVIO_CADA = 33;      // ~30 mensajes por segundo
+  var ES_IOS = typeof DeviceMotionEvent !== "undefined" &&
+    typeof DeviceMotionEvent.requestPermission === "function";
+
+  var sala = new URLSearchParams(location.search).get("sala");
+
+  var est = {
+    conectado: false,
+    sala: sala,
+    // sensores
+    activo: false,
+    g: [0, 0, 0],
+    lin: [0, 0, 0],
+    mag: 0,
+    beta: 0,
+    gamma: 0,
+    ultimoGolpe: 0,
+    golpes: 0,
+    // salida
+    x: 0, y: 0,
+    ultimoEnvio: 0,
+    enviados: 0,
+    porSegundo: 0,
+    // respaldo tactil
+    tocando: false
+  };
+
+  // ------------------------------------------------------------- conexión
+  var ws = null;
+  var reintentoTemporizador = null;
+
+  function ponerEstado(texto, clase) {
+    var nodo = $("estado");
+    nodo.textContent = texto;
+    nodo.className = clase || "";
+  }
+
+  function conectar() {
+    if (!sala) {
+      ponerEstado("falta código de sala", "mal");
+      return;
+    }
+    var protocolo = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(protocolo + "//" + location.host + "/ws");
+
+    ws.addEventListener("open", function () {
+      ws.send(JSON.stringify({ tipo: "entrar", codigo: sala }));
+      ponerEstado("entrando a la sala…");
+    });
+
+    ws.addEventListener("message", function (evento) {
+      var m;
+      try { m = JSON.parse(evento.data); } catch (e) { return; }
+
+      if (m.tipo === "entrada-ok") {
+        est.conectado = true;
+        ponerEstado("conectado · sala " + m.codigo, "ok");
+        $("d-sala").textContent = m.codigo;
+        $("ayuda").textContent = "Listo. Inclina el teléfono para mover la raqueta y manotea para golpear.";
+        return;
+      }
+      if (m.tipo === "error" && m.motivo === "sala-no-existe") {
+        est.conectado = false;
+        ponerEstado("esa sala no existe", "mal");
+        $("ayuda").textContent = "Revisa el código en la pantalla y vuelve a escanear el QR.";
+        return;
+      }
+      if (m.tipo === "pantalla-cerrada") {
+        est.conectado = false;
+        ponerEstado("la pantalla se cerró", "mal");
+        return;
+      }
+      if (m.tipo === "reemplazado") {
+        est.conectado = false;
+        ponerEstado("conectado desde otro teléfono", "mal");
+        return;
+      }
+    });
+
+    ws.addEventListener("close", function () {
+      est.conectado = false;
+      ponerEstado("reconectando…", "mal");
+      clearTimeout(reintentoTemporizador);
+      reintentoTemporizador = setTimeout(conectar, 1500);
+    });
+
+    ws.addEventListener("error", function () {
+      // close se encarga de reconectar
+    });
+  }
+
+  // -------------------------------------------------------------- sensores
+  function pedirPermiso(constructor, nombre) {
+    return new Promise(function (resolve) {
+      if (typeof constructor === "undefined") {
+        $("ayuda").textContent = "Este navegador no tiene " + nombre + ".";
+        return resolve(false);
+      }
+      if (typeof constructor.requestPermission === "function") {
+        constructor.requestPermission().then(function (r) {
+          resolve(r === "granted");
+        }).catch(function () { resolve(false); });
+      } else {
+        resolve(true);
+      }
+    });
+  }
+
+  function activar() {
+    $("activar").disabled = true;
+    $("activar").textContent = "Activando…";
+    $("ayuda").textContent = "Pide permiso al sistema. Acepta el aviso.";
+
+    Promise.all([
+      pedirPermiso(window.DeviceMotionEvent, "movimiento"),
+      pedirPermiso(window.DeviceOrientationEvent, "orientación")
+    ]).then(function (r) {
+      est.activo = true;
+      $("activar").classList.add("oculto");
+
+      if (r[0]) window.addEventListener("devicemotion", alMover, { passive: true });
+      if (r[1]) window.addEventListener("deviceorientation", alOrientar, { passive: true });
+
+      if (!r[0] && !r[1]) {
+        $("ayuda").textContent = "Sin sensores (o permiso negado). Arrastra el dedo por la zona para mover la raqueta.";
+      } else if (!r[0]) {
+        $("ayuda").textContent = "Inclinación lista, pero sin acelerómetro: el golpe no se va a detectar. Revisa Ajustes › Safari › Movimiento y orientación.";
+      }
+
+      conectar();
+    });
+  }
+
+  $("activar").addEventListener("click", activar);
+
+  function alMover(e) {
+    var ig = e.accelerationIncludingGravity;
+    if (!ig || ig.x === null) return;
+
+    // quita la gravedad para quedarse con el movimiento real del manotazo
+    est.g[0] = est.g[0] * 0.85 + ig.x * 0.15;
+    est.g[1] = est.g[1] * 0.85 + ig.y * 0.15;
+    est.g[2] = est.g[2] * 0.85 + ig.z * 0.15;
+    est.lin[0] = ig.x - est.g[0];
+    est.lin[1] = ig.y - est.g[1];
+    est.lin[2] = ig.z - est.g[2];
+
+    est.mag = Math.sqrt(
+      est.lin[0] * est.lin[0] + est.lin[1] * est.lin[1] + est.lin[2] * est.lin[2]
+    );
+
+    var ahora = performance.now();
+    if (est.mag > UMBRAL && ahora - est.ultimoGolpe > 300) {
+      est.ultimoGolpe = ahora;
+      est.golpes++;
+      marcarGolpe();
+      enviar({ tipo: "golpe", mag: Math.round(est.mag) });
+    }
+  }
+
+  function alOrientar(e) {
+    if (e.beta !== null && e.beta !== undefined) est.beta = e.beta;
+    if (e.gamma !== null && e.gamma !== undefined) est.gamma = e.gamma;
+  }
+
+  var temporizadorGolpe = null;
+  function marcarGolpe() {
+    var nodo = $("golpe");
+    var paleta = $("paleta");
+    nodo.classList.add("hit");
+    paleta.classList.add("hit");
+    if (navigator.vibrate) navigator.vibrate(35);
+    clearTimeout(temporizadorGolpe);
+    temporizadorGolpe = setTimeout(function () {
+      nodo.classList.remove("hit");
+      paleta.classList.remove("hit");
+    }, 140);
+  }
+
+  // ---------------------------------------------------------------- envío
+  function enviar(objeto) {
+    if (!ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify(objeto));
+    est.enviados++;
+  }
+
+  function limitar(n) { return Math.max(-1, Math.min(1, n)); }
+
+  // ------------------------------------------------- respaldo con el dedo
+  var zona = $("zona");
+
+  function alTocar(e) {
+    var toque = e.touches ? e.touches[0] : e;
+    var caja = zona.getBoundingClientRect();
+    est.x = limitar(((toque.clientX - caja.left) / caja.width) * 2 - 1);
+    est.y = limitar(((toque.clientY - caja.top) / caja.height) * 2 - 1);
+    est.tocando = true;
+  }
+
+  zona.addEventListener("touchstart", function (e) { e.preventDefault(); alTocar(e); }, { passive: false });
+  zona.addEventListener("touchmove", function (e) { e.preventDefault(); alTocar(e); }, { passive: false });
+  zona.addEventListener("touchend", function () { est.tocando = false; }, { passive: true });
+
+  // -------------------------------------------------------------- dibujado
+  var textoAnterior = {};
+  function escribir(id, valor) {
+    if (textoAnterior[id] === valor) return;
+    textoAnterior[id] = valor;
+    $(id).textContent = valor;
+  }
+
+  var anterior = 0;
+  var conteoAnterior = 0;
+  var marcaTiempo = 0;
+
+  function bucle(ahora) {
+    var dt = anterior ? Math.min(60, ahora - anterior) : 16;
+    anterior = ahora;
+
+    // posicion que se le muestra al jugador en su propia pantalla
+    var px = 0, py = 0;
+
+    if (est.tocando) {
+      px = est.x;
+      py = est.y;
+    } else if (est.activo) {
+      // gamma = izquierda/derecha del telefono, beta = adelante/atras
+      px = limitar(est.gamma / 40);
+      py = limitar((est.beta - 35) / 45);
+    }
+
+    est.x = px;
+    est.y = py;
+
+    // envio limitado a ~30 por segundo
+    if (ahora - est.ultimoEnvio >= ENVIO_CADA && est.conectado) {
+      est.ultimoEnvio = ahora;
+      enviar({ tipo: "control", x: Number(px.toFixed(3)), y: Number(py.toFixed(3)) });
+    }
+
+    // contador de mensajes por segundo
+    if (ahora - marcaTiempo >= 1000) {
+      est.porSegundo = Math.round((est.enviados - conteoAnterior) * 1000 / (ahora - marcaTiempo));
+      conteoAnterior = est.enviados;
+      marcaTiempo = ahora;
+      escribir("d-fps", est.porSegundo + "/s");
+    }
+
+    // paleta local: refleja lo que el juego va a hacer
+    var caja = zona.getBoundingClientRect();
+    var desplazamiento = py * (caja.height / 2 - 22);
+    $("paleta").style.transform = "translateY(" + desplazamiento.toFixed(1) + "px)";
+
+    escribir("d-tilt", py.toFixed(2));
+    escribir("d-golpes", String(est.golpes));
+    if (!est.sala) escribir("d-sala", "—");
+
+    requestAnimationFrame(bucle);
+  }
+
+  // si no hay sala en la URL, avisamos de inmediato
+  if (!sala) {
+    ponerEstado("sin código de sala", "mal");
+    $("ayuda").textContent = "Escanea el QR que muestra la pantalla del juego, o agrega ?sala=1234 a la dirección.";
+  }
+
+  requestAnimationFrame(bucle);
+})();
+</script>
+</body>
+</html>

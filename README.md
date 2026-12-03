@@ -28,22 +28,53 @@ Sports), no su contenido: nombre, personajes, arte y sonido son propios.
 ## Estructura
 
 ```
-pantalla/   el juego, se abre en el computador o la TV
-control/    el teléfono, se abre con el QR
-servidor/   salas y retransmisión de mensajes
+pantalla/index.html      el juego, se abre en el computador o la TV
+control/index.html       diagnostico de sensores (fase 1)
+control/jugar.html       el telefono jugando, se abre con el QR
+servidor/index.js        servidor de salas, archivos y QR
 ```
 
 ## Fases
 
-1. **Diagnóstico de sensores** ← en curso. Página que mide cómo responde el
+1. **Diagnóstico de sensores** ✅ hecho. Página que mide cómo responde el
    teléfono real antes de construir nada encima.
-2. **Conectar teléfono y pantalla**: sala con QR y código, un cuadrado en la
-   pantalla que se mueve con el teléfono.
+2. **Conectar teléfono y pantalla** ← en curso. Sala con QR y código, y una
+   paleta en la pantalla que se mueve con el teléfono.
 3. **Juego mínimo**: pelota, paleta, colisión, punto.
 4. **Dos jugadores**: dos teléfonos, marcador, rondas.
 5. **Pulido**: vibración al golpe, calibración, dificultad, arte.
 
-## Cómo probar la Fase 1
+## Calibración medida (fase 1)
+
+Medido en el teléfono del dueño del proyecto:
+
+- **Umbral de golpe: 35.** Con valores menores marcaba golpes con solo temblar.
+- **Inclinación**: respuesta suave, sirve como control principal "apuntar".
+- El umbral vive en `control/jugar.html` (constante `UMBRAL`).
+
+## Cómo correrlo
+
+```bash
+npm install      # una sola vez
+npm start        # servidor en http://127.0.0.1:8080
+```
+
+Luego:
+
+- **Pantalla**: `http://127.0.0.1:8080/`
+- **Teléfono**: se entra escaneando el QR que muestra la pantalla.
+
+En otra terminal, para que el teléfono tenga HTTPS (obligatorio para los
+sensores):
+
+```bash
+ngrok http 8080
+```
+
+El servidor detecta el túnel solo y arma el QR con la URL pública. Si hay dos
+túneles a la vez, se puede forzar con la variable `PUBLICO=https://...`.
+
+## Cómo probar la Fase 1 (diagnóstico)
 
 La página es `control/index.html` y no necesita instalar nada.
 

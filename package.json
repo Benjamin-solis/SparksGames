@@ -1,0 +1,15 @@
+{
+  "name": "sparksgames",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego de tenis retro donde el telefono es la raqueta",
+  "scripts": {
+    "start": "node servidor/index.js",
+    "dev": "node --watch servidor/index.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}
