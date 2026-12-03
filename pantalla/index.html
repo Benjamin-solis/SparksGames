@@ -34,11 +34,7 @@
     background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.03) 0 1px, transparent 1px 3px);
     z-index: 50;
   }
-  #app {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 16px;
-  }
+  #app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   header {
     display: flex;
     align-items: baseline;
@@ -58,12 +54,7 @@
     background: #07130d;
     overflow: hidden;
   }
-  canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    image-rendering: pixelated;
-  }
+  canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 
   #espera {
     position: absolute;
@@ -72,7 +63,7 @@
     gap: 24px;
     align-items: center;
     justify-content: center;
-    background: rgba(7, 19, 13, 0.92);
+    background: rgba(7, 19, 13, 0.93);
     padding: 20px;
     flex-wrap: wrap;
   }
@@ -81,11 +72,8 @@
   .caja-qr {
     background: var(--lima);
     border: 4px solid #0a0f1e;
-    width: 210px;
-    height: 210px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 200px; height: 200px;
+    display: flex; align-items: center; justify-content: center;
     padding: 6px;
   }
   .caja-qr img { width: 100%; height: 100%; display: block; }
@@ -93,24 +81,14 @@
 
   .instrucciones { max-width: 320px; }
   .etiqueta { font-size: 11px; color: var(--tenue); text-transform: uppercase; }
-  #codigo {
-    font-size: 56px;
-    line-height: 1;
-    color: var(--lima);
-    letter-spacing: 10px;
-    margin: 4px 0 10px;
-  }
+  #codigo { font-size: 52px; line-height: 1; color: var(--lima); letter-spacing: 9px; margin: 4px 0 10px; }
   .paso { font-size: 12px; color: var(--texto); margin: 6px 0; font-weight: 400; line-height: 1.4; }
   #aviso { font-size: 11px; color: var(--naranja); margin-top: 10px; font-weight: 400; line-height: 1.4; }
 
   .pie {
-    display: flex;
-    gap: 18px;
-    flex-wrap: wrap;
-    font-size: 11px;
-    color: var(--tenue);
-    margin-top: 10px;
-    text-transform: uppercase;
+    display: flex; gap: 18px; flex-wrap: wrap;
+    font-size: 11px; color: var(--tenue);
+    margin-top: 10px; text-transform: uppercase;
   }
   .pie b { color: var(--lima); }
 </style>
@@ -119,7 +97,7 @@
 <div id="app">
 
   <header>
-    <h1>SparksGames <span style="color:var(--naranja)">/</span> Pantalla</h1>
+    <h1>SparksGames <span style="color:var(--naranja)">/</span> Tenis</h1>
     <span class="estado" id="estado">Iniciando…</span>
   </header>
 
@@ -144,7 +122,7 @@
     <span>Inclinación <b id="p-x">0</b> / <b id="p-y">0</b></span>
     <span>Golpes <b id="p-golpes">0</b></span>
     <span>Último mensaje <b id="p-ms">—</b></span>
-    <span>Jugador <b id="p-jug">—</b></span>
+    <span>Pelota <b id="p-vel">0</b> px/s</span>
   </div>
 
 </div>
@@ -158,23 +136,44 @@
   var ctx = lienzo.getContext("2d");
   ctx.imageSmoothingEnabled = false;
 
-  var ANCHO = lienzo.width;
-  var ALTO = lienzo.height;
+  var ANCHO = lienzo.width;   // 640
+  var ALTO = lienzo.height;   // 360
 
-  var estado = {
+  // ------------------------------------------------------------- medidas
+  var CANCHA = { izq: 18, der: ANCHO - 18, arriba: 40, abajo: ALTO - 20 };
+  var PALETA = { ancho: 12, alto: 58, jugadorX: 26, cpuX: ANCHO - 38 };
+  var PUNTOS_PARA_GANAR = 5;
+  var VELOCIDAD_INICIAL = 320;
+  var VELOCIDAD_MAXIMA = 780;
+
+  // -------------------------------------------------------------- estado
+  var est = {
     conexion: "iniciando",
     codigo: null,
-    enlace: null,
     telefono: false,
-    // control recibido
-    objetivoY: ALTO / 2,   // a donde quiere ir la paleta (0..ALTO)
-    jugadorY: ALTO / 2,    // donde esta de verdad (suavizado)
+
+    objetivoY: ALTO / 2,
+    jugadorY: ALTO / 2,
+    cpuY: ALTO / 2,
+
+    pelota: { x: ANCHO / 2, y: ALTO / 2, vx: 0, vy: 0, r: 5 },
+    rastro: [],
+    velocidad: VELOCIDAD_INICIAL,
+
+    marcador: { jugador: 0, cpu: 0 },
+    enJuego: false,
+    espera: 0,           // segundos de pausa antes del saque
+    saqueHacia: 1,       // -1 = hacia el jugador, 1 = hacia la maquina
+    ganador: null,
+
     tiltX: 0,
     tiltY: 0,
     golpes: 0,
     ultimoGolpe: 0,
+    poderHasta: 0,
     ultimoMensaje: 0,
-    flash: 0
+    flash: 0,
+    flashPunto: 0
   };
 
   // ------------------------------------------------------------ conexion
@@ -186,7 +185,7 @@
     ws = new WebSocket(protocolo + "//" + location.host + "/ws");
 
     ws.addEventListener("open", function () {
-      estado.conexion = "abierta";
+      est.conexion = "abierta";
       ws.send(JSON.stringify({ tipo: "crear-sala" }));
       $("estado").textContent = "Creando sala…";
     });
@@ -196,13 +195,11 @@
       try { m = JSON.parse(evento.data); } catch (e) { return; }
 
       if (m.tipo === "sala-creada") {
-        estado.codigo = m.codigo;
-        estado.enlace = m.enlace;
-        estado.telefono = false;
+        est.codigo = m.codigo;
+        est.telefono = false;
         reintentos = 0;
 
-        var texto = String(m.codigo);
-        $("codigo").textContent = texto.split("").join(" ");
+        $("codigo").textContent = String(m.codigo).split("").join(" ");
         $("estado").textContent = "Esperando teléfono";
         $("estado").classList.remove("conectado");
         $("espera").classList.remove("oculto");
@@ -219,15 +216,21 @@
       }
 
       if (m.tipo === "telefono-conectado") {
-        estado.telefono = true;
+        est.telefono = true;
         $("espera").classList.add("oculto");
-        $("estado").textContent = "Teléfono conectado";
+        $("estado").textContent = "En juego";
         $("estado").classList.add("conectado");
+        est.marcador.jugador = 0;
+        est.marcador.cpu = 0;
+        est.ganador = null;
+        est.velocidad = VELOCIDAD_INICIAL;
+        sacar(1, 1.2);
         return;
       }
 
       if (m.tipo === "telefono-desconectado") {
-        estado.telefono = false;
+        est.telefono = false;
+        est.enJuego = false;
         $("espera").classList.remove("oculto");
         $("aviso").textContent = "El teléfono se desconectó. Escanea de nuevo el mismo código.";
         $("estado").textContent = "Teléfono desconectado";
@@ -236,26 +239,26 @@
       }
 
       if (m.tipo === "control") {
-        estado.tiltX = m.x;
-        estado.tiltY = m.y;
-        estado.ultimoMensaje = performance.now();
-        // el telefono manda -1..1 y aqui se convierte a pixeles, con margen
-        var margen = 34;
-        estado.objetivoY = margen + ((m.y + 1) / 2) * (ALTO - margen * 2);
+        est.tiltX = m.x;
+        est.tiltY = m.y;
+        est.ultimoMensaje = performance.now();
+        est.objetivoY = CANCHA.arriba + 30 + ((m.y + 1) / 2) * ((CANCHA.abajo - 16) - (CANCHA.arriba + 30));
         return;
       }
 
       if (m.tipo === "golpe") {
-        estado.golpes++;
-        estado.ultimoGolpe = performance.now();
-        estado.flash = 1;
+        est.golpes++;
+        est.ultimoGolpe = performance.now();
+        est.poderHasta = performance.now() + 280;
+        est.flash = 1;
         return;
       }
     });
 
     ws.addEventListener("close", function () {
-      estado.conexion = "cerrada";
-      estado.telefono = false;
+      est.conexion = "cerrada";
+      est.telefono = false;
+      est.enJuego = false;
       $("espera").classList.remove("oculto");
       $("estado").textContent = "Reconectando…";
       $("estado").classList.remove("conectado");
@@ -263,29 +266,190 @@
       setTimeout(conectar, Math.min(4000, 700 * reintentos));
     });
 
-    ws.addEventListener("error", function () {
-      // el close se encarga
-    });
+    ws.addEventListener("error", function () {});
   }
 
   conectar();
 
-  // ------------------------------------------- teclado (probar sin telefono)
+  // -------------------------------------------- teclado (probar sin telefono)
   var teclas = {};
   window.addEventListener("keydown", function (e) {
     teclas[e.key] = true;
     if (e.key === " ") {
       e.preventDefault();
-      estado.golpes++;
-      estado.ultimoGolpe = performance.now();
-      estado.flash = 1;
+      est.golpes++;
+      est.poderHasta = performance.now() + 280;
+      est.flash = 1;
+      if (!est.telefono) {
+        // modo prueba en el computador
+        est.telefono = true;
+        est.enJuego = false;
+        $("espera").classList.add("oculto");
+        $("estado").textContent = "Modo prueba (teclado)";
+        sacar(1, 0.8);
+      }
     }
   });
   window.addEventListener("keyup", function (e) { teclas[e.key] = false; });
 
-  // -------------------------------------------------------------- dibujado
-  var LIMITE = { arr: 18, der: ANCHO - 18, arriba: 30, abajo: ALTO - 22 };
+  // ------------------------------------------------------------------ sonido
+  var audio = null;
+  function despertarAudio() {
+    if (audio) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try { audio = new Ctx(); } catch (e) { audio = null; }
+  }
+  window.addEventListener("pointerdown", despertarAudio);
+  window.addEventListener("keydown", despertarAudio);
 
+  function pitido(frecuencia, duracion, volumen) {
+    if (!audio) return;
+    try {
+      var osc = audio.createOscillator();
+      var gan = audio.createGain();
+      osc.type = "square";
+      osc.frequency.value = frecuencia;
+      gan.gain.value = volumen || 0.05;
+      osc.connect(gan);
+      gan.connect(audio.destination);
+      var ahora = audio.currentTime;
+      osc.start(ahora);
+      gan.gain.exponentialRampToValueAtTime(0.001, ahora + (duracion || 0.06));
+      osc.stop(ahora + (duracion || 0.06));
+    } catch (e) {}
+  }
+
+  // ------------------------------------------------------------- juego
+  function sacar(hacia, pausa) {
+    est.pelota.x = ANCHO / 2;
+    est.pelota.y = ALTO / 2;
+    est.pelota.vx = 0;
+    est.pelota.vy = 0;
+    est.rastro = [];
+    est.saqueHacia = hacia;
+    est.espera = pausa || 1.1;
+    est.enJuego = true;
+  }
+
+  function lanzar() {
+    var p = est.pelota;
+    var vel = est.velocidad;
+    p.x = ANCHO / 2;
+    p.y = ALTO / 2;
+    p.vx = est.saqueHacia > 0 ? vel : -vel;
+
+    // apunta a un punto aleatorio del lado que recibe
+    var destinoY = CANCHA.arriba + 40 + Math.random() * ((CANCHA.abajo - 20) - (CANCHA.arriba + 40));
+    var distanciaX = Math.abs((est.saqueHacia > 0 ? CANCHA.der : CANCHA.izq) - ANCHO / 2);
+    var tiempo = distanciaX / Math.abs(p.vx);
+    p.vy = (destinoY - p.y) / tiempo;
+
+    pitido(660, 0.05, 0.04);
+  }
+
+  function limitePelota() {
+    var p = est.pelota;
+    if (p.y - p.r < CANCHA.arriba) { p.y = CANCHA.arriba + p.r; p.vy = Math.abs(p.vy); }
+    if (p.y + p.r > CANCHA.abajo) { p.y = CANCHA.abajo - p.r; p.vy = -Math.abs(p.vy); }
+  }
+
+  function rebotarEnPaleta(esJugador) {
+    var p = est.pelota;
+    var paletaY = esJugador ? est.jugadorY : est.cpuY;
+    var centro = (esJugador ? PALETA.jugadorX : PALETA.cpuX) + PALETA.ancho / 2;
+    var offset = Math.max(-1, Math.min(1, (p.y - paletaY) / (PALETA.alto / 2)));
+
+    var potencia = 1;
+    if (esJugador && performance.now() < est.poderHasta) {
+      potencia = 1.35;             // golpe con manotazo: mas rapido
+      est.poderHasta = 0;
+      est.flashPunto = 0.5;
+    }
+
+    est.velocidad = Math.min(VELOCIDAD_MAXIMA, est.velocidad * 1.05);
+    var rapidez = est.velocidad * potencia;
+
+    p.vx = esJugador ? Math.abs(rapidez) : -Math.abs(rapidez);
+    p.vy = offset * rapidez * 0.55 + p.vy * 0.2;
+    p.x = centro + (esJugador ? PALETA.ancho / 2 + p.r : -PALETA.ancho / 2 - p.r);
+
+    pitido(esJugador ? 920 : 520, 0.05, 0.05);
+  }
+
+  function punto(quien) {
+    est.marcador[quien]++;
+    est.flashPunto = 1;
+    pitido(quien === "jugador" ? 1180 : 220, 0.16, 0.06);
+    est.velocidad = VELOCIDAD_INICIAL;
+
+    if (est.marcador[quien] >= PUNTOS_PARA_GANAR) {
+      est.ganador = quien;
+      est.enJuego = false;
+      setTimeout(function () {
+        est.marcador = { jugador: 0, cpu: 0 };
+        est.ganador = null;
+        est.velocidad = VELOCIDAD_INICIAL;
+        sacar(1, 1.2);
+      }, 3200);
+      return;
+    }
+    sacar(quien === "jugador" ? 1 : -1, 1.1);
+  }
+
+  function actualizar(dt) {
+    var p = est.pelota;
+
+    // paleta del jugador persigue el objetivo
+    est.jugadorY += (est.objetivoY - est.jugadorY) * Math.min(1, dt / 55);
+
+    if (!est.enJuego) return;
+
+    if (est.espera > 0) {
+      est.espera -= dt / 1000;
+      if (est.espera <= 0) lanzar();
+      return;
+    }
+
+    // maquina: persigue la pelota con algo de lentitud y error
+    var objetivoCpu = p.vx > 0 ? p.y : ALTO / 2;
+    var velocidadCpu = 190 + est.marcador.jugador * 22;
+    var diferencia = objetivoCpu - est.cpuY;
+    var paso = velocidadCpu * (dt / 1000);
+    est.cpuY += Math.max(-paso, Math.min(paso, diferencia));
+
+    // mover pelota
+    p.x += p.vx * (dt / 1000);
+    p.y += p.vy * (dt / 1000);
+
+    limitePelota();
+
+    // rastro
+    est.rastro.push({ x: p.x, y: p.y });
+    if (est.rastro.length > 7) est.rastro.shift();
+
+    // choque con la paleta del jugador
+    if (p.vx < 0 &&
+        p.x - p.r <= PALETA.jugadorX + PALETA.ancho &&
+        p.x - p.r >= PALETA.jugadorX - 4 &&
+        Math.abs(p.y - est.jugadorY) <= PALETA.alto / 2 + p.r) {
+      rebotarEnPaleta(true);
+    }
+
+    // choque con la paleta de la maquina
+    if (p.vx > 0 &&
+        p.x + p.r >= PALETA.cpuX &&
+        p.x + p.r <= PALETA.cpuX + PALETA.ancho + 4 &&
+        Math.abs(p.y - est.cpuY) <= PALETA.alto / 2 + p.r) {
+      rebotarEnPaleta(false);
+    }
+
+    // puntos
+    if (p.x < CANCHA.izq - 20) punto("cpu");
+    else if (p.x > CANCHA.der + 20) punto("jugador");
+  }
+
+  // -------------------------------------------------------------- dibujado
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -299,72 +463,90 @@
     ctx.fillText(t, Math.round(x), Math.round(y));
   }
 
-  function dibujarCancha(t) {
-    // fondo
+  function dibujar() {
+    var p = est.pelota;
+
     rect(0, 0, ANCHO, ALTO, "#0b3a22");
 
-    // lineas del fondo de la cancha
+    // textura del cesped
     ctx.strokeStyle = "#17573a";
     ctx.lineWidth = 2;
     for (var x = 0; x < ANCHO; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x, LIMITE.arriba - 6);
-      ctx.lineTo(x, LIMITE.abajo + 6);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, CANCHA.arriba); ctx.lineTo(x, CANCHA.abajo); ctx.stroke();
     }
-    for (var y = LIMITE.arriba - 6; y < LIMITE.abajo + 6; y += 32) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(ANCHO, y);
-      ctx.stroke();
+    for (var y = CANCHA.arriba; y < CANCHA.abajo; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ANCHO, y); ctx.stroke();
     }
 
-    // limites de la cancha
+    // limites
     ctx.strokeStyle = "#b8ff5c";
     ctx.lineWidth = 4;
-    ctx.strokeRect(LIMITE.arr, LIMITE.arriba - 6, ANCHO - LIMITE.arr * 2, (LIMITE.abajo + 6) - (LIMITE.arriba - 6));
+    ctx.strokeRect(CANCHA.izq, CANCHA.arriba, CANCHA.der - CANCHA.izq, CANCHA.abajo - CANCHA.arriba);
 
-    // linea central (media cancha)
+    // media cancha
     ctx.setLineDash([8, 8]);
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ANCHO / 2, LIMITE.arriba - 6);
-    ctx.lineTo(ANCHO / 2, LIMITE.abajo + 6);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ANCHO / 2, CANCHA.arriba); ctx.lineTo(ANCHO / 2, CANCHA.abajo); ctx.stroke();
     ctx.setLineDash([]);
 
-    // red
+    // rastro de la pelota
+    for (var i = 0; i < est.rastro.length; i++) {
+      var r = est.rastro[i];
+      var alfa = (i + 1) / est.rastro.length * 0.45;
+      ctx.fillStyle = "rgba(255,240,180," + alfa + ")";
+      var t = 8 - i * 0.6;
+      ctx.fillRect(Math.round(r.x - t / 2), Math.round(r.y - t / 2), Math.round(t), Math.round(t));
+    }
+
+    // pelota
+    if (est.enJuego && est.espera <= 0) {
+      var brillo = performance.now() < est.poderHasta ? "#ff9a3c" : "#fff6c9";
+      rect(p.x - (p.r + 2), p.y - (p.r + 2), (p.r + 2) * 2, (p.r + 2) * 2, "rgba(255,246,201,0.25)");
+      rect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2, brillo);
+    }
+
+    // paletas
+    rect(PALETA.jugadorX, est.jugadorY - PALETA.alto / 2, PALETA.ancho, PALETA.alto, "#4dc9ff");
+    rect(PALETA.jugadorX, est.jugadorY - PALETA.alto / 2, PALETA.ancho, 6, "#a7e8ff");
+    rect(PALETA.cpuX, est.cpuY - PALETA.alto / 2, PALETA.ancho, PALETA.alto, "#ff9a3c");
+
+    // red encima de todo
     var redX = ANCHO / 2;
     ctx.fillStyle = "#dfe9ff";
-    ctx.fillRect(redX - 2, LIMITE.arriba - 18, 4, (LIMITE.abajo + 18) - (LIMITE.arriba - 18));
-    for (var ny = LIMITE.arriba - 18; ny < LIMITE.abajo + 18; ny += 8) {
-      ctx.fillStyle = "rgba(223,233,255,0.5)";
+    ctx.fillRect(redX - 2, CANCHA.arriba - 14, 4, (CANCHA.abajo + 14) - (CANCHA.arriba - 14));
+    for (var ny = CANCHA.arriba - 14; ny < CANCHA.abajo + 14; ny += 8) {
+      ctx.fillStyle = "rgba(223,233,255,0.45)";
       ctx.fillRect(redX - 4, ny, 8, 3);
     }
 
-    // paleta del jugador (izquierda)
-    var altoPaleta = 58;
-    var py = estado.jugadorY - altoPaleta / 2;
-    rect(26, py, 12, altoPaleta, "#4dc9ff");
-    rect(26, py, 12, 6, "#a7e8ff");
+    // marcador
+    texto(String(est.marcador.jugador), ANCHO / 2 - 40, 20, "#4dc9ff", 26, "center");
+    texto("-", ANCHO / 2, 20, "rgba(223,233,255,0.5)", 20, "center");
+    texto(String(est.marcador.cpu), ANCHO / 2 + 40, 20, "#ff9a3c", 26, "center");
+    texto("SALA " + (est.codigo || "----"), CANCHA.izq, 20, "rgba(184,255,92,0.8)", 11);
+    texto(est.golpes + " GOLPES", CANCHA.der, 20, "rgba(184,255,92,0.8)", 11, "right");
 
-    // paleta de la maquina (derecha) - todavia quieta, fase 3
-    rect(ANCHO - 38, ALTO / 2 - altoPaleta / 2, 12, altoPaleta, "rgba(255,154,60,0.85)");
-
-    // HUD
-    texto("SALA " + (estado.codigo || "----"), LIMITE.arr, 16, "#b8ff5c", 14);
-    texto("GOLPES " + estado.golpes, ANCHO - LIMITE.arr, 16, "#ff9a3c", 14, "right");
-    texto("FASE 2 · PRUEBA DE ENLACE", ANCHO / 2, 16, "rgba(223,233,255,0.55)", 11, "center");
-
-    if (!estado.telefono) {
-      texto("ESPERANDO TELEFONO", ANCHO / 2, ALTO - 30, "rgba(223,233,255,0.55)", 13, "center");
+    // avisos centrales
+    if (est.ganador) {
+      var di = est.ganador === "jugador" ? "GANASTE" : "PERDISTE";
+      texto(di, ANCHO / 2, ALTO / 2 - 10, est.ganador === "jugador" ? "#b8ff5c" : "#ff4d5e", 34, "center");
+      texto("nueva partida en un momento", ANCHO / 2, ALTO / 2 + 24, "rgba(223,233,255,0.7)", 12, "center");
+    } else if (est.enJuego && est.espera > 0) {
+      texto("SAQUE", ANCHO / 2, ALTO / 2 - 6, "rgba(223,233,255,0.85)", 22, "center");
+    } else if (!est.telefono) {
+      texto("ESPERANDO TELEFONO", ANCHO / 2, ALTO - 8, "rgba(223,233,255,0.5)", 12, "center");
     }
 
-    // destello del golpe
-    if (estado.flash > 0) {
-      ctx.fillStyle = "rgba(255,154,60," + (estado.flash * 0.22) + ")";
+    // destellos
+    if (est.flashPunto > 0) {
+      ctx.fillStyle = "rgba(255,246,201," + (est.flashPunto * 0.15) + ")";
       ctx.fillRect(0, 0, ANCHO, ALTO);
-      estado.flash = Math.max(0, estado.flash - 0.06);
+      est.flashPunto = Math.max(0, est.flashPunto - 0.04);
+    }
+    if (est.flash > 0) {
+      ctx.fillStyle = "rgba(255,154,60," + (est.flash * 0.12) + ")";
+      ctx.fillRect(0, 0, ANCHO, ALTO);
+      est.flash = Math.max(0, est.flash - 0.06);
     }
   }
 
@@ -373,23 +555,19 @@
     var dt = anterior ? Math.min(48, ahora - anterior) : 16;
     anterior = ahora;
 
-    // teclado para probar en el computador
-    if (teclas.ArrowUp) estado.objetivoY = Math.max(LIMITE.arriba + 30, estado.objetivoY - dt * 0.45);
-    if (teclas.ArrowDown) estado.objetivoY = Math.min(LIMITE.abajo - 30, estado.objetivoY + dt * 0.45);
+    if (teclas.ArrowUp) est.objetivoY = Math.max(CANCHA.arriba + 30, est.objetivoY - dt * 0.45);
+    if (teclas.ArrowDown) est.objetivoY = Math.min(CANCHA.abajo - 30, est.objetivoY + dt * 0.45);
 
-    // suavizado: la paleta persigue al objetivo, no salta
-    estado.jugadorY += (estado.objetivoY - estado.jugadorY) * Math.min(1, dt / 55);
+    actualizar(dt);
+    dibujar();
 
-    dibujarCancha(ahora);
-
-    // panel de datos
-    $("p-x").textContent = estado.tiltX.toFixed(2);
-    $("p-y").textContent = estado.tiltY.toFixed(2);
-    $("p-golpes").textContent = String(estado.golpes);
-    $("p-ms").textContent = estado.ultimoMensaje
-      ? Math.round(performance.now() - estado.ultimoMensaje) + " ms"
+    $("p-x").textContent = est.tiltX.toFixed(2);
+    $("p-y").textContent = est.tiltY.toFixed(2);
+    $("p-golpes").textContent = String(est.golpes);
+    $("p-ms").textContent = est.ultimoMensaje
+      ? Math.round(performance.now() - est.ultimoMensaje) + " ms"
       : "—";
-    $("p-jug").textContent = estado.telefono ? "conectado" : "sin teléfono";
+    $("p-vel").textContent = String(Math.round(Math.abs(est.pelota.vx)));
 
     requestAnimationFrame(bucle);
   }

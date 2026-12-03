@@ -40,7 +40,8 @@ servidor/index.js        servidor de salas, archivos y QR
    teléfono real antes de construir nada encima.
 2. **Conectar teléfono y pantalla** ← en curso. Sala con QR y código, y una
    paleta en la pantalla que se mueve con el teléfono.
-3. **Juego mínimo**: pelota, paleta, colisión, punto.
+3. **Juego mínimo** ✅ hecho: pelota, paleta, colisión, punto, máquina y
+   marcador. Gana el primero en llegar a 5.
 4. **Dos jugadores**: dos teléfonos, marcador, rondas.
 5. **Pulido**: vibración al golpe, calibración, dificultad, arte.
 
@@ -51,6 +52,17 @@ Medido en el teléfono del dueño del proyecto:
 - **Umbral de golpe: 35.** Con valores menores marcaba golpes con solo temblar.
 - **Inclinación**: respuesta suave, sirve como control principal "apuntar".
 - El umbral vive en `control/jugar.html` (constante `UMBRAL`).
+
+## Cómo se juega
+
+- La pantalla muestra la cancha desde arriba: tú a la izquierda (azul), la
+  máquina a la derecha (naranja).
+- **Inclinar el teléfono** mueve la raqueta de arriba a abajo.
+- **Manotear** (pasar el umbral 35) le da potencia al golpe: la pelota vuelve
+  más rápida si el manotazo coincide con el contacto.
+- La pelota acelera a medida que el punto se alarga, con un tope.
+- Cae al lado: punto para el rival. Gana el primero en llegar a 5.
+- Sonido: pitidos generados con WebAudio, sin archivos de audio.
 
 ## Cómo correrlo
 
