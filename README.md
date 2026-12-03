@@ -58,6 +58,11 @@ Medido en el teléfono del dueño del proyecto:
 - La pantalla muestra la cancha desde arriba: tú a la izquierda (azul), la
   máquina a la derecha (naranja).
 - **Inclinar el teléfono** mueve la raqueta de arriba a abajo.
+- **Centrar**: el control toma como cero la inclinación con la que agarras el
+  teléfono (automático al activar, y a mano con el botón CENTRAR). Sin eso la
+  raqueta arranca corrida y hay que inclinar de más.
+- **Sensibilidad**: en el teléfono, de 1x a 3x. A 1.6x la cancha completa se
+  recorre con unos 26° de inclinación.
 - **Manotear** (pasar el umbral 35) le da potencia al golpe: la pelota vuelve
   más rápida si el manotazo coincide con el contacto.
 - La pelota acelera a medida que el punto se alarga, con un tope.

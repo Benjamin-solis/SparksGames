@@ -109,6 +109,74 @@
   }
   #paleta.hit { border-color: var(--naranja); background: rgba(255,154,60,0.5); color: #0a0f1e; }
 
+  /* medidor de inclinacion: muestra el viaje completo del control */
+  #medidor {
+    position: absolute;
+    right: 8px;
+    top: 10%;
+    bottom: 10%;
+    width: 16px;
+    border: 2px solid var(--borde);
+    background: #0a0f1e;
+  }
+  #medidor-centro {
+    position: absolute;
+    left: 0; right: 0; top: 50%;
+    height: 2px;
+    background: rgba(184, 255, 92, 0.45);
+  }
+  #medidor-marca {
+    position: absolute;
+    left: -5px; right: -5px;
+    height: 8px;
+    margin-top: -4px;
+    top: 50%;
+    background: var(--naranja);
+  }
+
+  .barra-controles {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .btn-mini {
+    flex: 0 0 auto;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--lima);
+    background: transparent;
+    border: 3px solid var(--lima);
+    padding: 6px 14px;
+  }
+  .btn-mini:active { background: var(--lima); color: #0a0f1e; }
+
+  .caja-slider {
+    flex: 1 1 auto;
+    border: 2px solid var(--borde);
+    background: var(--panel);
+    padding: 2px 8px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .caja-slider .rotulo {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--tenue);
+    text-transform: uppercase;
+  }
+  .caja-slider .rotulo b { color: var(--lima); }
+  input[type=range] {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--lima);
+    height: 24px;
+  }
+
   #golpe {
     position: absolute;
     inset: 0;
@@ -161,16 +229,31 @@
   <div id="zona">
     <div id="paleta">RAQUETA</div>
     <div id="golpe">GOLPE</div>
+    <div id="medidor">
+      <div id="medidor-centro"></div>
+      <div id="medidor-marca"></div>
+    </div>
   </div>
 
   <div class="datos">
     <div>Sala<b id="d-sala">—</b></div>
-    <div>Inclinación<b id="d-tilt">0.00</b></div>
+    <div>Posición<b id="d-tilt">0.00</b></div>
     <div>Golpes<b id="d-golpes">0</b></div>
     <div>Envío<b id="d-fps">0/s</b></div>
   </div>
 
-  <div id="ayuda">Inclina el teléfono para mover la raqueta abajo. Manotea para golpear.</div>
+  <div class="barra-controles">
+    <button class="btn-mini" id="centrar">Centrar</button>
+    <div class="caja-slider">
+      <div class="rotulo">
+        <span>Sensibilidad</span>
+        <b id="d-sens">1.6x</b>
+      </div>
+      <input type="range" id="sensibilidad" min="1" max="3" step="0.1" value="1.6">
+    </div>
+  </div>
+
+  <div id="ayuda">Agarra el teléfono como lo vas a usar y toca CENTRAR. Desde ahí, inclinar poco mueve la raqueta.</div>
 
 </div>
 
@@ -183,6 +266,8 @@
   // umbral calibrado por el usuario en la fase 1
   var UMBRAL = 35;
   var ENVIO_CADA = 33;      // ~30 mensajes por segundo
+  var RANGO_BASE = 42;      // grados de inclinacion para recorrer toda la cancha
+  var ZONA_MUERTA = 0.05;   // ignora temblores minima
   var ES_IOS = typeof DeviceMotionEvent !== "undefined" &&
     typeof DeviceMotionEvent.requestPermission === "function";
 
@@ -198,6 +283,8 @@
     mag: 0,
     beta: 0,
     gamma: 0,
+    betaCero: null,     // inclinacion tomada como "centro" al calibrar
+    sensibilidad: 1.6,
     ultimoGolpe: 0,
     golpes: 0,
     // salida
@@ -345,7 +432,36 @@
   function alOrientar(e) {
     if (e.beta !== null && e.beta !== undefined) est.beta = e.beta;
     if (e.gamma !== null && e.gamma !== undefined) est.gamma = e.gamma;
+    // la primera lectura queda como centro: asi no hay que inclinar el telefono
+    // hasta el piso para mover la raqueta
+    if (est.betaCero === null) {
+      est.betaCero = est.beta;
+      ponerAviso("Centrado automatico en " + Math.round(est.beta) + "°. Si no queda cómodo, toca CENTRAR.");
+    }
   }
+
+  function ponerAviso(texto) {
+    $("ayuda").textContent = texto;
+  }
+
+  // ------------------------------------------------------------- controles
+  $("centrar").addEventListener("click", function () {
+    if (!est.activo || est.betaCero === null) {
+      ponerAviso("Todavía no hay sensores: toca primero el botón verde de activar.");
+      return;
+    }
+    est.betaCero = est.beta;
+    var boton = $("centrar");
+    boton.textContent = "¡Listo!";
+    setTimeout(function () { boton.textContent = "Centrar"; }, 900);
+    if (navigator.vibrate) navigator.vibrate(20);
+    ponerAviso("Centro en " + Math.round(est.beta) + "°. Ahora desde esta posición inclina poco y la raqueta recorre toda la cancha.");
+  });
+
+  $("sensibilidad").addEventListener("input", function () {
+    est.sensibilidad = Number(this.value);
+    $("d-sens").textContent = est.sensibilidad.toFixed(1) + "x";
+  });
 
   var temporizadorGolpe = null;
   function marcarGolpe() {
@@ -407,10 +523,13 @@
     if (est.tocando) {
       px = est.x;
       py = est.y;
-    } else if (est.activo) {
-      // gamma = izquierda/derecha del telefono, beta = adelante/atras
-      px = limitar(est.gamma / 40);
-      py = limitar((est.beta - 35) / 45);
+    } else if (est.activo && est.betaCero !== null) {
+      // beta = inclinar el telefono adelante/atrás, medido desde el centro
+      // calibrado. Mas sensibilidad = menos grados para recorrer la cancha.
+      var rango = RANGO_BASE / est.sensibilidad;
+      py = limitar((est.beta - est.betaCero) / rango);
+      if (Math.abs(py) < ZONA_MUERTA) py = 0;
+      px = 0;
     }
 
     est.x = px;
@@ -434,6 +553,9 @@
     var caja = zona.getBoundingClientRect();
     var desplazamiento = py * (caja.height / 2 - 22);
     $("paleta").style.transform = "translateY(" + desplazamiento.toFixed(1) + "px)";
+
+    // medidor: marca donde esta el control dentro de su recorrido
+    $("medidor-marca").style.top = (50 + py * 46).toFixed(1) + "%";
 
     escribir("d-tilt", py.toFixed(2));
     escribir("d-golpes", String(est.golpes));
