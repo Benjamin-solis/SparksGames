@@ -1,0 +1,30 @@
+# Dependencias
+node_modules/
+bower_components/
+
+# Builds y artefactos
+dist/
+build/
+out/
+bin/
+obj/
+*.log
+
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+*.pem
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+
+# Herramientas locales
+.freebuff/
