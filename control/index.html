@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f1e">
+<title>SparksGames · Prueba de sensores</title>
+<style>
+  :root {
+    --fondo: #0a0f1e;
+    --panel: #121a30;
+    --borde: #2b3a5c;
+    --texto: #dfe9ff;
+    --tenue: #7a88a8;
+    --lima: #b8ff5c;
+    --naranja: #ff9a3c;
+    --rojo: #ff4d5e;
+    --azul: #4dc9ff;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: "Courier New", ui-monospace, monospace;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    overflow-x: hidden;
+  }
+
+  /* líneas de scanline para el look retro */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.035) 0 1px,
+      transparent 1px 3px
+    );
+    z-index: 999;
+  }
+
+  #app {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 12px 12px 28px;
+    min-height: 100%;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 3px solid var(--borde);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-size: 15px;
+    margin: 0;
+    color: var(--lima);
+    text-transform: uppercase;
+  }
+
+  .fase {
+    font-size: 10px;
+    color: var(--tenue);
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 3px solid var(--borde);
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+
+  .panel-titulo {
+    font-size: 10px;
+    color: var(--tenue);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  button {
+    width: 100%;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #0a0f1e;
+    background: var(--lima);
+    border: 3px solid var(--lima);
+    padding: 16px 10px;
+    cursor: pointer;
+    box-shadow: 4px 4px 0 #000;
+  }
+
+  button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
+  button:disabled { background: var(--panel); color: var(--tenue); border-color: var(--borde); box-shadow: none; }
+
+  .boton-sec {
+    background: transparent;
+    color: var(--azul);
+    border: 2px solid var(--azul);
+    box-shadow: none;
+    font-size: 11px;
+    padding: 10px;
+  }
+  .boton-sec:active { transform: none; }
+
+  /* --- indicador de golpe --- */
+  #golpe {
+    text-align: center;
+    font-size: 34px;
+    padding: 14px 0;
+    border: 3px solid var(--borde);
+    background: #0d1426;
+    color: var(--borde);
+    transition: color 60ms linear, border-color 60ms linear, background 60ms linear;
+  }
+  #golpe.hit {
+    color: #0a0f1e;
+    background: var(--naranja);
+    border-color: var(--naranja);
+  }
+
+  /* --- valores --- */
+  .fila {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    padding: 3px 0;
+    border-bottom: 1px dashed #1e2a44;
+  }
+  .fila:last-child { border-bottom: 0; }
+  .fila .k { color: var(--tenue); font-size: 11px; }
+  .valor { color: var(--lima); font-variant-numeric: tabular-nums; }
+
+  .eje { display: flex; gap: 6px; }
+  .eje span { min-width: 58px; text-align: right; }
+
+  /* --- barra de magnitud --- */
+  .barra-wrap {
+    position: relative;
+    height: 18px;
+    background: #0d1426;
+    border: 2px solid var(--borde);
+    margin-top: 6px;
+    overflow: hidden;
+  }
+  #barra {
+    height: 100%;
+    width: 0%;
+    background: var(--lima);
+    transition: width 40ms linear;
+  }
+  #umbral-marca {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 3px;
+    background: var(--rojo);
+    left: 50%;
+  }
+
+  /* --- retícula (inclinación) --- */
+  #reticula {
+    position: relative;
+    height: 170px;
+    background:
+      linear-gradient(#1a2440 1px, transparent 1px) 0 0 / 100% 20px,
+      linear-gradient(90deg, #1a2440 1px, transparent 1px) 0 0 / 20px 100%,
+      #0d1426;
+    border: 3px solid var(--borde);
+    margin-top: 6px;
+    overflow: hidden;
+  }
+  #punto {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    background: var(--naranja);
+    border: 2px solid #0a0f1e;
+    left: 50%;
+    top: 50%;
+    margin: -9px 0 0 -9px;
+    will-change: transform;
+  }
+  #punto.centrado { background: var(--lima); }
+
+  /* --- slider de umbral --- */
+  input[type="range"] {
+    width: 100%;
+    margin: 8px 0 2px;
+    accent-color: var(--naranja);
+    height: 26px;
+  }
+
+  /* --- log --- */
+  #log {
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--tenue);
+    max-height: 150px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-weight: 400;
+  }
+  #log .ok { color: var(--lima); }
+  #log .warn { color: var(--naranja); }
+  #log .err { color: var(--rojo); }
+
+  .ayuda {
+    font-size: 10px;
+    color: var(--tenue);
+    font-weight: 400;
+    line-height: 1.5;
+    margin-top: 8px;
+  }
+
+  .oculto { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <h1>SparksGames <span style="color:var(--naranja)">/</span> Sensores</h1>
+    <span class="fase">FASE 1</span>
+  </header>
+
+  <button id="btn-activar">Tocar para activar sensores</button>
+
+  <div class="ayuda" id="ayuda-inicial">
+    Este botón es obligatorio: iPhone y iPad solo dan acceso a los sensores
+    después de un toque tuyo.
+  </div>
+
+  <div id="contenido" class="oculto">
+
+    <div class="panel">
+      <div class="golpe" id="golpe">GOLPE</div>
+      <div class="fila" style="margin-top:8px">
+        <span class="k">Golpes detectados</span>
+        <span class="valor" id="v-golpes">0</span>
+      </div>
+      <div class="fila">
+        <span class="k">Pico máximo</span>
+        <span class="valor" id="v-pico">0.0</span>
+      </div>
+      <div class="fila">
+        <span class="k">Frecuencia</span>
+        <span class="valor" id="v-fps">0 /s</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-titulo">Aceleración (sin gravedad)</div>
+      <div class="fila">
+        <span class="k">X · Y · Z</span>
+        <span class="valor eje">
+          <span id="v-ax">0.0</span>
+          <span id="v-ay">0.0</span>
+          <span id="v-az">0.0</span>
+        </span>
+      </div>
+      <div class="barra-wrap">
+        <div id="barra"></div>
+        <div id="umbral-marca"></div>
+      </div>
+      <div class="fila" style="margin-top:6px">
+        <span class="k">Magnitud</span>
+        <span class="valor" id="v-mag">0.0</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-titulo">Giro (grados / segundo)</div>
+      <div class="fila">
+        <span class="k">Alfa · Beta · Gamma</span>
+        <span class="valor eje">
+          <span id="v-ra">0</span>
+          <span id="v-rb">0</span>
+          <span id="v-rg">0</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-titulo">Inclinación (apuntar)</div>
+      <div class="fila">
+        <span class="k">Beta · Gamma</span>
+        <span class="valor eje">
+          <span id="v-ob">0</span>
+          <span id="v-og">0</span>
+        </span>
+      </div>
+      <div id="reticula"><div id="punto"></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-titulo">Umbral de golpe: <span id="v-umbral">18</span></div>
+      <input type="range" id="umbral" min="6" max="40" step="1" value="18">
+      <div class="ayuda">
+        Baja el número si no detecta tus manotazos. Súbelo si marca golpes
+        cuando solo estás temblando.
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-titulo">Registro</div>
+      <div id="log"></div>
+      <div style="margin-top:8px">
+        <button class="boton-sec" id="btn-copiar">Copiar informe</button>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------- estado
+  var est = {
+    motion: false,
+    orient: false,
+    eventosMotion: 0,
+    eventosOrient: 0,
+    eventosPorSegundo: 0,
+    // gravedad estimada por suavizado (para separar el manotazo de la gravedad)
+    g: [0, 0, 0],
+    lin: [0, 0, 0],
+    mag: 0,
+    pico: 0,
+    golpes: 0,
+    ultimoGolpe: 0,
+    umbral: 18,
+    // orientación
+    alpha: 0, beta: 0, gamma: 0,
+    // fallback de teclado
+    simX: 0, simY: 0
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var el = {
+    btn: $("btn-activar"),
+    contenido: $("contenido"),
+    ayudaInicial: $("ayuda-inicial"),
+    golpe: $("golpe"),
+    vGolpes: $("v-golpes"),
+    vPico: $("v-pico"),
+    vFps: $("v-fps"),
+    vAx: $("v-ax"), vAy: $("v-ay"), vAz: $("v-az"),
+    vMag: $("v-mag"),
+    barra: $("barra"),
+    marca: $("umbral-marca"),
+    vRa: $("v-ra"), vRb: $("v-rb"), vRg: $("v-rg"),
+    vOb: $("v-ob"), vOg: $("v-og"),
+    reticula: $("reticula"),
+    punto: $("punto"),
+    umbral: $("umbral"),
+    vUmbral: $("v-umbral"),
+    log: $("log"),
+    btnCopiar: $("btn-copiar")
+  };
+
+  // ------------------------------------------------------------------ log
+  function log(msg, tipo) {
+    var linea = document.createElement("div");
+    if (tipo) linea.className = tipo;
+    var hh = new Date();
+    var sello = ("0" + hh.getHours()).slice(-2) + ":" + ("0" + hh.getMinutes()).slice(-2) + ":" + ("0" + hh.getSeconds()).slice(-2);
+    linea.textContent = "[" + sello + "] " + msg;
+    el.log.appendChild(linea);
+    el.log.scrollTop = el.log.scrollHeight;
+  }
+
+  // ------------------------------------------------------------- activación
+  function pedirPermiso(constructor, nombre) {
+    return new Promise(function (resolve) {
+      if (typeof constructor === "undefined") {
+        log("Este navegador no tiene " + nombre + ".", "warn");
+        return resolve(false);
+      }
+      if (typeof constructor.requestPermission === "function") {
+        constructor.requestPermission().then(function (r) {
+          if (r === "granted") {
+            log("Permiso de " + nombre + ": concedido.", "ok");
+            resolve(true);
+          } else {
+            log("Permiso de " + nombre + ": " + r + ".", "err");
+            resolve(false);
+          }
+        }).catch(function (e) {
+          log("Error pidiendo " + nombre + ": " + (e && e.message ? e.message : e), "err");
+          resolve(false);
+        });
+      } else {
+        log(nombre + " disponible sin permiso (no es iOS).", "ok");
+        resolve(true);
+      }
+    });
+  }
+
+  function activar() {
+    el.btn.disabled = true;
+    el.btn.textContent = "Pidiendo permiso…";
+    log("Solicitando acceso a los sensores…");
+
+    Promise.all([
+      pedirPermiso(window.DeviceMotionEvent, "movimiento (acelerómetro)"),
+      pedirPermiso(window.DeviceOrientationEvent, "orientación (giroscopio)")
+    ]).then(function (r) {
+      est.motion = r[0];
+      est.orient = r[1];
+
+      if (est.motion) {
+        window.addEventListener("devicemotion", alMover, { passive: true });
+      }
+      if (est.orient) {
+        window.addEventListener("deviceorientation", alOrientar, { passive: true });
+      }
+
+      el.ayudaInicial.classList.add("oculto");
+      el.contenido.classList.remove("oculto");
+      el.btn.classList.add("oculto");
+
+      log("Páginas con sensores activa. Mueve el teléfono.", "ok");
+
+      // aviso si no llega nada: casi siempre es un ajuste del sistema
+      setTimeout(function () {
+        if (est.eventosMotion === 0) {
+          log("No llega ningún dato de movimiento.", "warn");
+          log("Revisa: Ajustes › Safari › Movimiento y orientación (debe estar activo), y que no estés en modo de bajo consumo.", "warn");
+        } else if (est.eventosMotion > 0 && est.eventosOrient === 0) {
+          log("Llega acelerómetro pero no giroscopio. El modo 'apuntar' usará la gravedad.", "warn");
+        }
+      }, 2500);
+    });
+  }
+
+  el.btn.addEventListener("click", activar);
+
+  // ------------------------------------------------------------ devicemotion
+  function alMover(e) {
+    est.eventosMotion++;
+
+    var ig = e.accelerationIncludingGravity;
+    var a = e.acceleration;
+
+    if (a && a.x !== null && a.z !== null) {
+      // algunos navegadores ya entregan la aceleración sin gravedad
+      est.lin[0] = a.x; est.lin[1] = a.y; est.lin[2] = a.z;
+      if (ig && ig.x !== null) {
+        est.g[0] = est.g[0] * 0.85 + ig.x * 0.15;
+        est.g[1] = est.g[1] * 0.85 + ig.y * 0.15;
+        est.g[2] = est.g[2] * 0.85 + ig.z * 0.15;
+      }
+    } else if (ig && ig.x !== null) {
+      // filtro pasa-bajos: separa la gravedad del movimiento real
+      est.g[0] = est.g[0] * 0.85 + ig.x * 0.15;
+      est.g[1] = est.g[1] * 0.85 + ig.y * 0.15;
+      est.g[2] = est.g[2] * 0.85 + ig.z * 0.15;
+      est.lin[0] = ig.x - est.g[0];
+      est.lin[1] = ig.y - est.g[1];
+      est.lin[2] = ig.z - est.g[2];
+    } else {
+      return;
+    }
+
+    est.mag = Math.sqrt(
+      est.lin[0] * est.lin[0] + est.lin[1] * est.lin[1] + est.lin[2] * est.lin[2]
+    );
+
+    if (est.mag > est.pico) est.pico = est.mag;
+
+    var ahora = performance.now();
+    if (est.mag > est.umbral && ahora - est.ultimoGolpe > 260) {
+      est.ultimoGolpe = ahora;
+      est.golpes++;
+      marcarGolpe();
+    }
+  }
+
+  function alOrientar(e) {
+    est.eventosOrient++;
+    if (e.alpha !== null && e.alpha !== undefined) est.alpha = e.alpha;
+    if (e.beta !== null && e.beta !== undefined) est.beta = e.beta;
+    if (e.gamma !== null && e.gamma !== undefined) est.gamma = e.gamma;
+  }
+
+  var temporizadorGolpe = null;
+  function marcarGolpe() {
+    el.golpe.classList.add("hit");
+    if (navigator.vibrate) navigator.vibrate(35);
+    clearTimeout(temporizadorGolpe);
+    temporizadorGolpe = setTimeout(function () {
+      el.golpe.classList.remove("hit");
+    }, 130);
+  }
+
+  // ---------------------------------------------------------------- umbral
+  el.umbral.addEventListener("input", function () {
+    est.umbral = Number(el.umbral.value);
+    el.vUmbral.textContent = est.umbral;
+    el.marca.style.left = "66.7%";
+  });
+
+  // ---------------------------------------------------------- teclado (PC)
+  // En el computador no hay sensores: esto sirve para probar la lógica.
+  var teclas = {};
+  window.addEventListener("keydown", function (e) {
+    teclas[e.key] = true;
+    if (e.key === " ") {
+      e.preventDefault();
+      est.mag = est.umbral + 6;
+      est.pico = Math.max(est.pico, est.mag);
+      est.golpes++;
+      marcarGolpe();
+    }
+  });
+  window.addEventListener("keyup", function (e) { teclas[e.key] = false; });
+
+  // --------------------------------------------------------------- dibujado
+  var ultimoConteo = 0;
+  var ultimoTiempo = performance.now();
+  var textoAnterior = {};
+
+  function escribir(nodo, valor) {
+    if (textoAnterior[nodo.id] === valor) return;
+    textoAnterior[nodo.id] = valor;
+    nodo.textContent = valor;
+  }
+
+  function bucle(t) {
+    // frecuencia de eventos
+    var dt = t - ultimoTiempo;
+    if (dt >= 1000) {
+      est.eventosPorSegundo = Math.round((est.eventosMotion - ultimoConteo) * 1000 / dt);
+      ultimoConteo = est.eventosMotion;
+      ultimoTiempo = t;
+      escribir(el.vFps, est.eventosPorSegundo + " /s");
+    }
+
+    var f = function (n) { return (Math.round(n * 10) / 10).toFixed(1); };
+
+    escribir(el.vAx, f(est.lin[0]));
+    escribir(el.vAy, f(est.lin[1]));
+    escribir(el.vAz, f(est.lin[2]));
+    escribir(el.vMag, f(est.mag));
+    escribir(el.vPico, f(est.pico));
+    escribir(el.vGolpes, String(est.golpes));
+    escribir(el.vRa, String(Math.round(est.alpha)));
+    escribir(el.vRb, String(Math.round(est.beta)));
+    escribir(el.vRg, String(Math.round(est.gamma)));
+    escribir(el.vOb, String(Math.round(est.beta)));
+    escribir(el.vOg, String(Math.round(est.gamma)));
+
+    var ancho = Math.min(100, (est.mag / (est.umbral * 1.5)) * 100);
+    el.barra.style.width = ancho + "%";
+    el.barra.style.background = est.mag > est.umbral ? "#ff9a3c" : "#b8ff5c";
+
+    // retícula: inclinación. gamma = izquierda/derecha, beta = adelante/atrás
+    var x = Math.max(-1, Math.min(1, est.gamma / 45));
+    var y = Math.max(-1, Math.min(1, (est.beta - 40) / 45));
+    if (!est.orient) { x = 0; y = 0; }
+
+    // flechas para probar en el computador
+    if (teclas.ArrowRight) x = Math.min(1, x + 0.06);
+    if (teclas.ArrowLeft) x = Math.max(-1, x - 0.06);
+    if (teclas.ArrowUp) y = Math.max(-1, y - 0.06);
+    if (teclas.ArrowDown) y = Math.min(1, y + 0.06);
+
+    var rx = el.reticula.clientWidth / 2 - 12;
+    var ry = el.reticula.clientHeight / 2 - 12;
+    el.punto.style.transform = "translate(" + (x * rx) + "px," + (y * ry) + "px)";
+    el.punto.classList.toggle("centrado", Math.abs(x) < 0.12 && Math.abs(y) < 0.12);
+
+    requestAnimationFrame(bucle);
+  }
+
+  // ----------------------------------------------------------- copiar informe
+  el.btnCopiar.addEventListener("click", function () {
+    var informe = [
+      "SparksGames - informe de sensores",
+      "Dispositivo: " + navigator.userAgent,
+      "Movimiento activo: " + est.motion,
+      "Orientación activa: " + est.orient,
+      "Eventos de movimiento: " + est.eventosMotion,
+      "Eventos de orientación: " + est.eventosOrient,
+      "Eventos por segundo: " + est.eventosPorSegundo,
+      "Pico máximo: " + est.pico.toFixed(1),
+      "Golpes detectados con umbral " + est.umbral + ": " + est.golpes
+    ].join("\n");
+
+    var listo = function () { log("Informe copiado al portapapeles.", "ok"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(informe).then(listo).catch(function () {
+        log("No se pudo copiar. Selecciónalo a mano:", "warn");
+        log(informe);
+      });
+    } else {
+      log("Portapapeles no disponible. Informe:", "warn");
+      log(informe);
+    }
+  });
+
+  // ------------------------------------------------------------------- inicio
+  el.marca.style.left = "66.7%";
+  log("Listo. Toca el botón verde para empezar.");
+  if (!window.isSecureContext) {
+    log("Aviso: esta página no está en HTTPS. Los sensores NO funcionarán en el teléfono.", "err");
+  }
+  requestAnimationFrame(bucle);
+})();
+</script>
+</body>
+</html>
